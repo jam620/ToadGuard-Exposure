@@ -17,6 +17,7 @@ import { enrichRouter } from './routes/enrich';
 import { healthRouter } from './routes/health';
 import { leaksRouter } from './routes/leaks';
 import { leaksViewRouter } from './routes/leaks-view';
+import { notificationsRouter } from './routes/notifications';
 import { statsRouter } from './routes/stats';
 import { usersRouter } from './routes/users';
 import { webhooksRouter } from './routes/webhooks';
@@ -91,6 +92,7 @@ app.route('/api/v1/alerts', alertsRouter);
 app.route('/api/v1/enrich', enrichRouter);
 app.route('/api/v1/config', configRouter);
 app.route('/api/v1/webhooks', webhooksRouter);
+app.route('/api/v1/notifications', notificationsRouter);
 app.route('/api/v1/users', usersRouter);
 
 app.onError(errorHandler);

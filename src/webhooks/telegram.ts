@@ -3,6 +3,18 @@ import type { Alert, Env, LeakRecord } from '../types';
 import { parseChatIds } from '../chat-ids';
 import { logStageError, logStageInfo } from '../debug-log';
 
+/** KV key holding the last Telegram delivery outcome (observable health). */
+export const TELEGRAM_HEALTH_KEY = 'notif:telegram:last';
+
+/** Persisted for ~45 days so silent failures surface in /api/v1/notifications/telegram/health. */
+const HEALTH_TTL_SECONDS = 60 * 60 * 24 * 45;
+
+export interface TelegramSendSummary {
+  chats: number;
+  ok: number;
+  failed: number;
+}
+
 /** An alert paired with the leak record that triggered it, for display context. */
 export interface AlertNotificationContext {
   alert: Alert;
@@ -87,17 +99,29 @@ function buildMessage(contexts: AlertNotificationContext[], env: Env): string {
  * Sends one summary message to every configured Telegram chat.
  * Groups alerts by indicator (email/username/IP/domain/url) so repeated rule
  * matches on the same indicator collapse into a single entry, and links to the
- * filtered CRITICAL leaks view. Silently no-ops if credentials are missing or malformed.
+ * filtered CRITICAL leaks view. Skip reasons and delivery outcomes are logged
+ * AND persisted to KV — this pipeline failed silently for months (May–Oct 2026)
+ * before health tracking existed.
  */
 export async function sendTelegramNotification(
   contexts: AlertNotificationContext[],
   env: Env
-): Promise<void> {
+): Promise<TelegramSendSummary | null> {
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_IDS: chatIdsRaw } = env;
-  if (!token || !chatIdsRaw || contexts.length === 0) return;
+  if (!token || !chatIdsRaw) {
+    logStageInfo('telegram', 'skip', { reason: 'credentials-not-configured' });
+    return null;
+  }
 
   const chatIds = parseChatIds(chatIdsRaw);
-  if (chatIds.length === 0) return;
+  if (chatIds.length === 0) {
+    logStageInfo('telegram', 'skip', { reason: 'no-valid-chat-ids' });
+    return null;
+  }
+
+  if (contexts.length === 0) {
+    return null;
+  }
 
   const text = buildMessage(contexts, env);
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
@@ -119,11 +143,72 @@ export async function sendTelegramNotification(
   );
 
   // Log delivery outcomes without ever including chat IDs or response bodies.
+  let ok = 0;
+  let failed = 0;
   results.forEach((result, i) => {
     if (result.status === 'rejected') {
+      failed++;
       logStageError('telegram', 'sendMessage', result.reason, { chatIndex: i });
     } else if (!result.value.ok) {
+      failed++;
       logStageInfo('telegram', 'sendMessage', { chatIndex: i, httpStatus: result.value.status });
+    } else {
+      ok++;
     }
   });
+
+  const summary: TelegramSendSummary = { chats: chatIds.length, ok, failed };
+  logStageInfo('telegram', 'summary', { ...summary });
+
+  // Persist the outcome so silence becomes observable (health endpoint).
+  try {
+    await env.KV.put(
+      TELEGRAM_HEALTH_KEY,
+      JSON.stringify({ at: new Date().toISOString(), ...summary }),
+      { expirationTtl: HEALTH_TTL_SECONDS }
+    );
+  } catch (err) {
+    logStageError('telegram', 'persist-health', err);
+  }
+
+  return summary;
+}
+
+/**
+ * Sends a synthetic CRITICAL summary so an operator can verify the bot token,
+ * chat membership and send permission end-to-end. Returns null when the
+ * integration is not configured.
+ */
+export async function sendTelegramTestMessage(env: Env): Promise<TelegramSendSummary | null> {
+  if (!env.TELEGRAM_BOT_TOKEN || parseChatIds(env.TELEGRAM_CHAT_IDS).length === 0) {
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const testAlert: Alert = {
+    id: `test-${crypto.randomUUID()}`,
+    recordId: 'test-record',
+    ruleId: 'rule-test',
+    ruleName: 'Test Notification',
+    severity: 'CRITICAL',
+    status: 'OPEN',
+    compositeScore: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const testRecord: LeakRecord = {
+    id: 'test-record',
+    sourceId: 'toadguard',
+    sourceName: 'ToadGuard Test',
+    collectedAt: now,
+    normalizedAt: now,
+    dedupeKey: 'telegram-test',
+    username: 'toadguard-telegram-test',
+    rawData: '{}',
+    tags: ['test'],
+    severity: 'CRITICAL',
+    enriched: false,
+  };
+
+  return sendTelegramNotification([{ alert: testAlert, record: testRecord }], env);
 }

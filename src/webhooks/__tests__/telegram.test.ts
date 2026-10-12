@@ -2,12 +2,18 @@ import type { Alert, Env, LeakRecord } from '../../types';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { sendTelegramNotification, type AlertNotificationContext } from '../telegram';
+import { fakeKv } from '../../../tests/helpers';
+import {
+  sendTelegramNotification,
+  sendTelegramTestMessage,
+  TELEGRAM_HEALTH_KEY,
+  type AlertNotificationContext,
+} from '../telegram';
 
 function makeEnv(overrides: Partial<Env> = {}): Env {
   return {
     DB: {} as D1Database,
-    KV: {} as KVNamespace,
+    KV: fakeKv(),
     ENVIRONMENT: 'test',
     HIBP_BASE_URL: '',
     RSS_FEED_URL: '',
@@ -181,5 +187,85 @@ describe('sendTelegramNotification', () => {
     );
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('notification health observability', () => {
+  it('persists the delivery outcome to KV after a send', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}'))
+    );
+    const env = makeEnv();
+
+    const summary = await sendTelegramNotification(
+      [{ alert: makeAlert(), record: makeRecord({ email: 'v@corp.io' }) }],
+      env
+    );
+
+    expect(summary).toEqual({ chats: 1, ok: 1, failed: 0 });
+    const putMock = (env.KV as unknown as { put: ReturnType<typeof vi.fn> }).put;
+    expect(putMock).toHaveBeenCalledTimes(1);
+    const [key, value] = putMock.mock.calls[0] as unknown as [string, string];
+    expect(key).toBe(TELEGRAM_HEALTH_KEY);
+    expect(JSON.parse(value)).toMatchObject({ chats: 1, ok: 1, failed: 0 });
+  });
+
+  it('counts per-chat failures instead of failing silently', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) =>
+        (init.body as string).includes('"chat_id":"222"')
+          ? new Response('Unauthorized', { status: 401 })
+          : new Response('{}')
+      )
+    );
+    const env = makeEnv({ TELEGRAM_CHAT_IDS: JSON.stringify(['111', '222']) });
+
+    const summary = await sendTelegramNotification(
+      [{ alert: makeAlert(), record: makeRecord({ email: 'v@corp.io' }) }],
+      env
+    );
+
+    expect(summary).toEqual({ chats: 2, ok: 1, failed: 1 });
+    const putMock = (env.KV as unknown as { put: ReturnType<typeof vi.fn> }).put;
+    const [, value] = putMock.mock.calls[0] as unknown as [string, string];
+    expect(JSON.parse(value)).toMatchObject({ ok: 1, failed: 1 });
+  });
+
+  it('does not write health when credentials are missing (pure skip)', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    const env = makeEnv();
+    delete env.TELEGRAM_BOT_TOKEN;
+
+    const summary = await sendTelegramNotification(
+      [{ alert: makeAlert(), record: makeRecord() }],
+      env
+    );
+
+    expect(summary).toBeNull();
+    const putMock = (env.KV as unknown as { put: ReturnType<typeof vi.fn> }).put;
+    expect(putMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendTelegramTestMessage', () => {
+  it('returns null when unconfigured', async () => {
+    const env = makeEnv();
+    delete env.TELEGRAM_BOT_TOKEN;
+    expect(await sendTelegramTestMessage(env)).toBeNull();
+  });
+
+  it('sends a synthetic CRITICAL summary marked as test', async () => {
+    const fetchSpy = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const summary = await sendTelegramTestMessage(makeEnv());
+
+    expect(summary).toEqual({ chats: 1, ok: 1, failed: 0 });
+    const [, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as { text: string };
+    expect(body.text).toContain('ToadGuard Test');
+    expect(body.text).toContain('Test Notification');
   });
 });
