@@ -1,5 +1,6 @@
 import type { Alert, Env, LeakRecord } from '../types';
 
+import { parseChatIds } from '../chat-ids';
 import { logStageError, logStageInfo } from '../debug-log';
 
 /** An alert paired with the leak record that triggered it, for display context. */
@@ -92,17 +93,11 @@ export async function sendTelegramNotification(
   contexts: AlertNotificationContext[],
   env: Env
 ): Promise<void> {
-  const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_IDS: chatIdsJson } = env;
-  if (!token || !chatIdsJson || contexts.length === 0) return;
+  const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_IDS: chatIdsRaw } = env;
+  if (!token || !chatIdsRaw || contexts.length === 0) return;
 
-  let chatIds: string[];
-  try {
-    const parsed = JSON.parse(chatIdsJson) as unknown;
-    if (!Array.isArray(parsed) || parsed.length === 0) return;
-    chatIds = parsed.map(String);
-  } catch {
-    return;
-  }
+  const chatIds = parseChatIds(chatIdsRaw);
+  if (chatIds.length === 0) return;
 
   const text = buildMessage(contexts, env);
   const url = `https://api.telegram.org/bot${token}/sendMessage`;

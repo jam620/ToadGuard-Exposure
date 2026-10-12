@@ -1,8 +1,12 @@
-import type { Env } from '../../types';
+import type { AppEnv } from '../../types';
 
 import { Hono } from 'hono';
 
-export const statsRouter = new Hono<{ Bindings: Env }>();
+import { authMiddleware } from '../middleware/auth';
+
+export const statsRouter = new Hono<AppEnv>();
+
+statsRouter.use('*', authMiddleware);
 
 statsRouter.get('/ping', (c) =>
   c.json({ service: 'stats', status: 'ok', timestamp: new Date().toISOString() })
@@ -122,12 +126,11 @@ export async function buildStatsPayload(db: D1Database, environment: string) {
 
 // ─── API route ────────────────────────────────────────────────────────────────
 
-// Public stats endpoint – rate-limited by the /api/v1/* middleware in index.ts.
-// In production, add authMiddleware before this handler.
+// Auth-protected (authMiddleware above); rate-limited by the /api/v1/* middleware.
 statsRouter.get('/', async (c) => {
   try {
     const payload = await buildStatsPayload(c.env.DB, c.env.ENVIRONMENT);
-    return c.json(payload, 200, { 'Cache-Control': 'public, max-age=60' });
+    return c.json(payload, 200, { 'Cache-Control': 'private, max-age=60' });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes('no such table')) {

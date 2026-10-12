@@ -1,6 +1,6 @@
 import type { JwtPayload } from '../types';
 
-function base64UrlEncode(data: ArrayBuffer): string {
+function base64UrlEncode(data: ArrayBufferLike): string {
   return btoa(String.fromCharCode(...new Uint8Array(data)))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')

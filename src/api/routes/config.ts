@@ -1,4 +1,4 @@
-import type { Env } from '../../types';
+import type { AppEnv } from '../../types';
 
 import { Hono } from 'hono';
 
@@ -6,7 +6,7 @@ import { rules } from '../../detector/rules';
 import { authMiddleware } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
 
-export const configRouter = new Hono<{ Bindings: Env }>();
+export const configRouter = new Hono<AppEnv>();
 
 configRouter.use('*', authMiddleware);
 

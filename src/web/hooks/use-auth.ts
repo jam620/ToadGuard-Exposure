@@ -43,8 +43,10 @@ export function useAuth() {
 
   useEffect(() => {
     const stored = localStorage.getItem('toadguard_token');
-    const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get('token');
+    // The OAuth callback delivers the JWT in the URL fragment (#token=...),
+    // which browsers never send to servers, logs or Referer headers.
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const urlToken = hashParams.get('token');
 
     const token = urlToken ?? stored;
     if (token) {
@@ -53,9 +55,8 @@ export function useAuth() {
         setToken(token);
         setAuth(parsed);
         if (urlToken) {
-          const clean = new URL(window.location.href);
-          clean.searchParams.delete('token');
-          window.history.replaceState({}, '', clean.toString());
+          // Strip the fragment from the address bar without reloading.
+          window.history.replaceState({}, '', window.location.pathname + window.location.search);
         }
       }
     }

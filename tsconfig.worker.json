@@ -12,7 +12,8 @@
     "src/detector/**/*",
     "src/api/**/*",
     "src/auth/**/*",
-    "src/webhooks/**/*"
+    "src/webhooks/**/*",
+    "tests/**/*"
   ],
   "exclude": ["src/web/**/*", "node_modules", "dist"]
 }

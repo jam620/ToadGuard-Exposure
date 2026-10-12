@@ -1,10 +1,11 @@
-import type { Env, LeakRecord, PaginatedResponse } from '../../types';
+import type { AppEnv, LeakRecord, PaginatedResponse } from '../../types';
 
 import { Hono } from 'hono';
 
 import { authMiddleware } from '../middleware/auth';
+import { requireRole } from '../middleware/rbac';
 
-export const leaksRouter = new Hono<{ Bindings: Env }>();
+export const leaksRouter = new Hono<AppEnv>();
 
 // ─── Shared data layer ────────────────────────────────────────────────────────
 
@@ -138,7 +139,9 @@ leaksRouter.get('/:id', async (c) => {
   return c.json({ ...row, enrichment });
 });
 
-leaksRouter.post('/:id/enrich', async (c) => {
+// ADMIN/ANALYST only: each call consumes paid OTX/AbuseIPDB quota
+// (matches the enrich:execute permission in the RBAC matrix).
+leaksRouter.post('/:id/enrich', requireRole('ADMIN', 'ANALYST'), async (c) => {
   const row = await c.env.DB.prepare('SELECT * FROM leak_records WHERE id = ?')
     .bind(c.req.param('id'))
     .first<LeakRecord>();

@@ -28,11 +28,10 @@ export async function enrich(
   if ((abuseIpDb?.abuseConfidenceScore ?? 0) > 50)
     indicators.push(`AbuseIPDB: ${abuseIpDb?.abuseConfidenceScore}% confidence`);
 
-  const compositeScore = calculateCompositeScore(
-    record.severity,
-    otx ?? undefined,
-    abuseIpDb ?? undefined
-  );
+  // Severity-independent IOC threat score (INFO base): comparable across
+  // records and distinct from alerts.composite_score, which is anchored to the
+  // matched rule's severity (see detector/index.ts).
+  const compositeScore = calculateCompositeScore('INFO', otx ?? undefined, abuseIpDb ?? undefined);
 
   return {
     recordId: record.id,

@@ -1,11 +1,11 @@
 import type { Context, MiddlewareHandler } from 'hono';
-import type { Env, JwtPayload, Role } from '../../types';
+import type { AppEnv, Role } from '../../types';
 
 import { hasRole } from '../../auth/rbac';
 
-export function requireRole(...roles: Role[]): MiddlewareHandler<{ Bindings: Env }> {
-  return async (c: Context<{ Bindings: Env }>, next) => {
-    const payload = c.get('jwtPayload') as JwtPayload | undefined;
+export function requireRole(...roles: Role[]): MiddlewareHandler<AppEnv> {
+  return async (c: Context<AppEnv>, next) => {
+    const payload = c.get('jwtPayload');
     if (!payload) {
       return c.json(
         { type: 'about:blank', title: 'Unauthorized', status: 401, detail: 'Not authenticated' },

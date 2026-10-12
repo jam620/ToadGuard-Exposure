@@ -153,6 +153,14 @@ export interface DetectionRule {
   match: (record: LeakRecord) => boolean;
 }
 
+type D1Database = import('@cloudflare/workers-types').D1Database;
+type KVNamespace = import('@cloudflare/workers-types').KVNamespace;
+
+export interface AppEnv {
+  Bindings: Env;
+  Variables: { jwtPayload: JwtPayload };
+}
+
 export interface Env {
   DB: D1Database;
   KV: KVNamespace;
@@ -160,10 +168,13 @@ export interface Env {
   HIBP_BASE_URL: string;
   RSS_FEED_URL: string;
   JWT_ALGORITHM: string;
+  /** Comma-separated list of origins allowed by CORS (e.g. "http://localhost:5173"). */
+  CORS_ALLOWED_ORIGINS?: string;
   /** Manual kill switch for the collector cron/trigger. Set to "false" to pause. */
   COLLECTOR_ENABLED?: string;
   /** Caps total accumulated rows from the fake 'simulated' source. Default 2000. */
   SIMULATED_SOURCE_MAX_RECORDS?: string;
+  HIBP_API_KEY?: string;
   OTX_API_KEY?: string;
   ABUSEIPDB_API_KEY?: string;
   TELEGRAM_BOT_TOKEN?: string;

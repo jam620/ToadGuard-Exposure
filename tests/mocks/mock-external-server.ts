@@ -32,7 +32,11 @@ app.get('/telegram/bot:token/getUpdates', (c) => {
 
 export default app;
 
-if (typeof Bun !== 'undefined') {
-  Bun.serve({ port: 9999, fetch: app.fetch });
+const globalWithBun = globalThis as typeof globalThis & {
+  Bun?: { serve: (options: { port: number; fetch: typeof app.fetch }) => unknown };
+};
+
+if (globalWithBun.Bun) {
+  globalWithBun.Bun.serve({ port: 9999, fetch: app.fetch });
   console.log('Mock server running on :9999');
 }

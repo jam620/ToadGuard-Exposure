@@ -1,4 +1,4 @@
-import type { Alert, Env, JwtPayload, PaginatedResponse } from '../../types';
+import type { Alert, AppEnv, JwtPayload, PaginatedResponse } from '../../types';
 
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
 
-export const alertsRouter = new Hono<{ Bindings: Env }>();
+export const alertsRouter = new Hono<AppEnv>();
 
 alertsRouter.use('*', authMiddleware);
 

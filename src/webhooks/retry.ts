@@ -1,4 +1,7 @@
-const DELAYS_MS = [5_000, 25_000, 125_000, 625_000, 3_125_000];
+// Bounded exponential backoff: worst case ~2 min of waiting per delivery, so a
+// webhook outage can't stall the cron/detection pipeline (Workers have CPU and
+// wall-time limits on scheduled handlers).
+const DELAYS_MS = [1_000, 5_000, 15_000, 30_000, 60_000];
 
 export interface RetryResult {
   success: boolean;

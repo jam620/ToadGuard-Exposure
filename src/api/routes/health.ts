@@ -1,8 +1,8 @@
-import type { Env } from '../../types';
+import type { AppEnv } from '../../types';
 
 import { Hono } from 'hono';
 
-export const healthRouter = new Hono<{ Bindings: Env }>();
+export const healthRouter = new Hono<AppEnv>();
 
 healthRouter.get('/', async (c) => {
   const start = Date.now();

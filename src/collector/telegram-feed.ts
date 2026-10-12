@@ -1,3 +1,4 @@
+import { parseChatIds } from '../chat-ids';
 import { fetchWithTimeout } from './collector-utils';
 
 export interface TelegramRaw {
@@ -14,10 +15,7 @@ export async function fetchTelegramRecords(
   chatIds: string,
   baseUrl = 'https://api.telegram.org'
 ): Promise<TelegramRaw[]> {
-  const ids = chatIds
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const ids = parseChatIds(chatIds);
   const results: TelegramRaw[] = [];
 
   for (const chatId of ids) {

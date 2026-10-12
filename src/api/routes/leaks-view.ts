@@ -1,10 +1,13 @@
-import type { Env } from '../../types';
+import type { AppEnv } from '../../types';
 
 import { Hono } from 'hono';
 
+import { pageAuthMiddleware } from '../middleware/auth';
 import { buildLeaksPayload, type LeakRow, type LeaksFilters } from './leaks';
 
-export const leaksViewRouter = new Hono<{ Bindings: Env }>();
+export const leaksViewRouter = new Hono<AppEnv>();
+
+leaksViewRouter.use('*', pageAuthMiddleware);
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

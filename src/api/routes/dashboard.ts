@@ -1,15 +1,28 @@
-import type { Env } from '../../types';
+import type { AppEnv } from '../../types';
 
 import { Hono } from 'hono';
 
+import { pageAuthMiddleware } from '../middleware/auth';
 import { buildStatsPayload } from './stats';
 
-export const dashboardRouter = new Hono<{ Bindings: Env }>();
+export const dashboardRouter = new Hono<AppEnv>();
+
+dashboardRouter.use('*', pageAuthMiddleware);
 
 const REFRESH_SECS = 30;
 
 function fmt(n: number) {
   return n.toLocaleString('en-US');
+}
+
+// Escape untrusted strings before inserting into HTML
+function esc(s: string | null | undefined): string {
+  if (!s) return '';
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function severityColor(sev: string): string {
@@ -168,7 +181,7 @@ dashboardRouter.get('/', async (c) => {
     const msg = err instanceof Error ? err.message : String(err);
     return c.html(
       `<!DOCTYPE html><html><body style="font-family:sans-serif;padding:2rem;background:#0f172a;color:#f1f5f9">
-       <h2>Dashboard error</h2><pre style="color:#f87171">${msg}</pre></body></html>`,
+       <h2>Dashboard error</h2><pre style="color:#f87171">${esc(msg)}</pre></body></html>`,
       500
     );
   }

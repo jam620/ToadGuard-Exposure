@@ -1,4 +1,4 @@
-import type { Env, JwtPayload, PaginatedResponse, Webhook, WebhookDelivery } from '../../types';
+import type { AppEnv, JwtPayload, PaginatedResponse, Webhook, WebhookDelivery } from '../../types';
 
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
 
-export const webhooksRouter = new Hono<{ Bindings: Env }>();
+export const webhooksRouter = new Hono<AppEnv>();
 
 webhooksRouter.use('*', authMiddleware);
 
@@ -151,7 +151,9 @@ webhooksRouter.post('/:id/test', requireRole('ADMIN'), async (c) => {
     updatedAt: new Date().toISOString(),
   };
 
-  await dispatch(fakeAlert, c.env);
+  // Deliver only to the selected webhook and skip the webhook_deliveries insert:
+  // the synthetic alert id doesn't exist in alerts, so it would violate the FK.
+  await dispatch(fakeAlert, c.env, { webhookId: webhook.id, persistDelivery: false });
   return c.json({ dispatched: true });
 });
 

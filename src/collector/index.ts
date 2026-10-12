@@ -25,46 +25,68 @@ async function persistRecords(
   const errors: string[] = [];
   const newRecords: LeakRecord[] = [];
 
-  for (const { record, warnings } of records) {
-    if (warnings.length) {
-      // log but don't block
-    }
-    try {
-      const result = await db
-        .prepare(
-          `INSERT OR IGNORE INTO leak_records
-           (id, source_id, source_name, collected_at, normalized_at, dedupe_key,
-            email, username, password_hash, ip_address, domain, url,
-            raw_data, tags, severity, enriched)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
-        )
-        .bind(
-          record.id,
-          record.sourceId,
-          record.sourceName,
-          record.collectedAt,
-          record.normalizedAt,
-          record.dedupeKey,
-          record.email ?? null,
-          record.username ?? null,
-          record.passwordHash ?? null,
-          record.ipAddress ?? null,
-          record.domain ?? null,
-          record.url ?? null,
-          record.rawData,
-          JSON.stringify(record.tags),
-          record.severity,
-          record.enriched ? 1 : 0
-        )
-        .run();
+  const insertStmt = (record: LeakRecord) =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO leak_records
+         (id, source_id, source_name, collected_at, normalized_at, dedupe_key,
+          email, username, password_hash, ip_address, domain, url,
+          raw_data, tags, severity, enriched)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      )
+      .bind(
+        record.id,
+        record.sourceId,
+        record.sourceName,
+        record.collectedAt,
+        record.normalizedAt,
+        record.dedupeKey,
+        record.email ?? null,
+        record.username ?? null,
+        record.passwordHash ?? null,
+        record.ipAddress ?? null,
+        record.domain ?? null,
+        record.url ?? null,
+        record.rawData,
+        JSON.stringify(record.tags),
+        record.severity,
+        record.enriched ? 1 : 0
+      );
 
-      // meta.changes === 1 means the row was inserted (not ignored as a duplicate)
-      if (result.meta.changes > 0) {
-        inserted++;
-        newRecords.push(record);
-      }
+  // Chunked batch inserts: one D1 round-trip per 50 records instead of one per
+  // record (the per-record pattern was a major contributor to the D1 size-limit
+  // incident — rows_read/rows_written quotas).
+  const CHUNK_SIZE = 50;
+  for (let i = 0; i < records.length; i += CHUNK_SIZE) {
+    const chunk = records.slice(i, i + CHUNK_SIZE);
+    const stmts = chunk.map(({ record }) => insertStmt(record));
+
+    try {
+      const results = await db.batch(stmts);
+      results.forEach((result, idx) => {
+        const record = chunk[idx]?.record;
+        if (!record) return;
+        // meta.changes === 1 means the row was inserted (not ignored as duplicate)
+        if (result.meta.changes > 0) {
+          inserted++;
+          newRecords.push(record);
+        }
+      });
     } catch (err) {
+      // A failed batch aborts atomically; retry the chunk row-by-row so a single
+      // bad record can't lose the rest of the chunk.
       errors.push(String(err));
+      for (const { record } of chunk) {
+        try {
+          const result = await insertStmt(record).run();
+          if (result.meta.changes > 0) {
+            inserted++;
+            newRecords.push(record);
+          }
+        } catch (rowErr) {
+          errors.push(String(rowErr));
+        }
+      }
     }
   }
 
@@ -161,7 +183,7 @@ async function runCollectorOnce(env: Env): Promise<CollectorRunSummary> {
   if (env.HIBP_BASE_URL) {
     sources.push({
       name: 'hibp',
-      fetch: () => fetchHibpRecords(env.HIBP_BASE_URL, ''),
+      fetch: () => fetchHibpRecords(env.HIBP_BASE_URL, env.HIBP_API_KEY ?? ''),
     });
   }
 
@@ -254,9 +276,3 @@ async function runCollectorOnce(env: Env): Promise<CollectorRunSummary> {
 
   return { recordsProcessed, alertsCreated };
 }
-
-export default {
-  async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
-    await runCollector(env);
-  },
-};

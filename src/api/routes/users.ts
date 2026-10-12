@@ -1,4 +1,4 @@
-import type { Env, Role, User } from '../../types';
+import type { AppEnv, Role, User } from '../../types';
 
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { authMiddleware } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
 
-export const usersRouter = new Hono<{ Bindings: Env }>();
+export const usersRouter = new Hono<AppEnv>();
 
 usersRouter.use('*', authMiddleware);
 usersRouter.use('*', requireRole('ADMIN'));

@@ -1,4 +1,4 @@
-import type { Env, LeakRecord, Severity } from '../../types';
+import type { AppEnv, LeakRecord, Severity } from '../../types';
 
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { enrich } from '../../detector/enrichment';
 import { authMiddleware } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
 
-export const enrichRouter = new Hono<{ Bindings: Env }>();
+export const enrichRouter = new Hono<AppEnv>();
 
 enrichRouter.use('*', authMiddleware);
 enrichRouter.use('*', requireRole('ADMIN', 'ANALYST'));

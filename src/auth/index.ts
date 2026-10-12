@@ -1,11 +1,24 @@
 import type { Env, JwtPayload, Role } from '../types';
 
+import { TOKEN_COOKIE } from '../api/middleware/auth';
 import { signJwt } from './jwt';
 import { getProvider } from './oauth-providers';
 import { ROLES } from './rbac';
 import { consumeState, saveState } from './session';
 
 const JWT_EXPIRY_SECONDS = 3600 * 8;
+
+function sessionCookie(token: string): string {
+  return `${TOKEN_COOKIE}=${token}; HttpOnly; Secure; Path=/; Max-Age=${JWT_EXPIRY_SECONDS}; SameSite=Lax`;
+}
+
+function clearSessionCookie(): string {
+  return `${TOKEN_COOKIE}=; HttpOnly; Secure; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+function getRedirectBase(env: Env): string {
+  return env.OAUTH_REDIRECT_BASE_URL ?? 'http://localhost:5173';
+}
 
 export async function handleLogin(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -19,7 +32,7 @@ export async function handleLogin(request: Request, env: Env): Promise<Response>
   }
 
   const state = crypto.randomUUID();
-  const redirectUri = `${env.OAUTH_REDIRECT_BASE_URL}/auth/callback`;
+  const redirectUri = `${getRedirectBase(env)}/auth/callback`;
 
   await saveState(env.KV, state, { provider: providerName, redirectUri });
 
@@ -126,9 +139,27 @@ export async function handleCallback(request: Request, env: Env): Promise<Respon
 
   const token = await signJwt(payload, env.JWT_PRIVATE_KEY);
 
-  const redirectUrl = new URL('/dashboard', env.OAUTH_REDIRECT_BASE_URL ?? 'http://localhost:5173');
-  redirectUrl.searchParams.set('token', token);
-  return Response.redirect(redirectUrl.toString(), 302);
+  // Deliver the token in the URL fragment (never sent to servers, logs or Referer)
+  // and as an HttpOnly cookie so the server-rendered HTML views (/dashboard, /leaks)
+  // work on plain browser navigation.
+  const redirectUrl = new URL('/dashboard', getRedirectBase(env));
+  redirectUrl.hash = `token=${encodeURIComponent(token)}`;
+  return new Response(null, {
+    status: 302,
+    headers: { Location: redirectUrl.toString(), 'Set-Cookie': sessionCookie(token) },
+  });
+}
+
+/** Revoke the caller's JWT for its remaining lifetime and clear the session cookie. */
+export async function handleLogout(kv: KVNamespace, payload: JwtPayload): Promise<Response> {
+  const ttl = Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
+  await kv.put(`jwt:deny:${payload.jti}`, '1', { expirationTtl: ttl });
+  return new Response(JSON.stringify({ loggedOut: true }), {
+    headers: {
+      'Content-Type': 'application/json',
+      'Set-Cookie': clearSessionCookie(),
+    },
+  });
 }
 
 export async function handleMe(jwtPayload: JwtPayload): Promise<Response> {
