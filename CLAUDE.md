@@ -49,3 +49,22 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 - Para esquemas D1 y migraciones, ver `infra/d1/README.md`.  
 - Para configuración de webhooks y integraciones SIEM, ver `src/api/webhooks.md`.  
 - Para guía de contribución y proceso de liberación, ver `CONTRIBUTING.md` y `RELEASE.md`.
+
+## 8. Estado del proyecto (memoria, actualizado 2026-10-12)
+
+### Completado en la sesión del 2026-10-12
+- **Hardening** (`066ab77`): CORS allow-list vía `CORS_ALLOWED_ORIGINS`, `/_trigger` y vistas HTML `/dashboard`+`/leaks` tras auth, RBAC en `POST /leaks/:id/enrich`, JWT entregado por fragment (`#token=`) + cookie + logout revocable (denylist `jwt:deny:{jti}` en KV), retry de webhooks acotado (~2 min máx), inserts por `DB.batch` (chunks de 50), typecheck restaurado (`AppEnv` Hono con `Variables.jwtPayload`).
+- **Tests** (`2f07c2e`): 180 tests (~93% statements). API/auth/webhooks/feeds al 100%. Helpers compartidos en `tests/helpers.ts` (fake D1/KV, par RSA para JWTs).
+- **Incidente Telegram RESUELTO** (`6dae5a1` + ops): bot silencioso del 2026-05-05 al 2026-10-12. Causa raíz confirmada en vivo: `TELEGRAM_BOT_TOKEN` revocado (401), invisible 5 meses porque el código antiguo tragaba errores HTTP. Arreglos: `parseChatIds` (acepta JSON y CSV), logs de skips/fallos con `httpStatus`, health persistido en KV (`notif:telegram:last`), endpoints `GET /api/v1/notifications/telegram/health` y `POST /api/v1/notifications/telegram/test` (ADMIN). Token re-puesto por el operador → test 200 verificado.
+
+### Lecciones del incidente (no repetir)
+- NUNCA tragar respuestas HTTP fallidas de APIs externas: loguear status y persistir un health record.
+- `fetchTelegramRecords` (collector) sigue tragando 401 del getUpdates — Candidato a mismo fix que notificaciones.
+- Los errores D1 (`Exceeded maximum DB size` 2026-07-11, overloads desde 2026-04-27) llenaron la BD por el feed `simulated` sin cap — hoy capado a 2.000 con circuit-breaker.
+
+### Estado de staging
+- Worker: `https://toadguard-exposure-staging.security-headers-test.workers.dev` (cron `*/5`, versión post-hardening desplegada 2026-10-12).
+- Secrets presentes: `TELEGRAM_BOT_TOKEN` (nuevo), `TELEGRAM_CHAT_IDS`, `OAUTH_REDIRECT_BASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` (generadas 2026-10-12; copia efímera en `/tmp/opencode/tg-keys/` — regenerables).
+- Secrets FALTANTES: `OAUTH_GOOGLE_*`, `OAUTH_GITHUB_*` (login real roto), `OTX_API_KEY`, `ABUSEIPDB_API_KEY`, `HIBP_API_KEY`.
+- **Incidente #2 ABIERTO**: cero alertas nuevas desde 2026-08-15 (sequía de datos: simulated en cap, RSS insertó 1 registro histórico, HIBP muerta sin API key). El bot está verde pero no tiene nada que anunciar.
+- Pendiente ops: dedupe manual `infra/d1/maintenance/0001_dedupe_alerts.sql` en staging; decidir futuro del `simulated-feed`; CORS_ALLOWED_ORIGINS en staging vacío (ajustar al origen real del SPA).
