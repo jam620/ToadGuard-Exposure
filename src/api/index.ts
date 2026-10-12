@@ -68,7 +68,13 @@ app.post('/_trigger', authMiddleware, requireRole('ADMIN'), async (c) => {
   }
 });
 
-app.get('/api/v1/health', (c) => healthRouter.fetch(c.req.raw, c.env));
+app.get('/api/v1/health', (c) => {
+  // Rebase the request onto the sub-router's root: forwarding the raw request
+  // kept the full /api/v1/health path, which never matched healthRouter's '/'.
+  const url = new URL(c.req.url);
+  url.pathname = '/';
+  return healthRouter.fetch(new Request(url, c.req.raw), c.env);
+});
 
 app.get('/auth/login', (c) => handleLogin(c.req.raw, c.env));
 app.get('/auth/callback', (c) => handleCallback(c.req.raw, c.env));
