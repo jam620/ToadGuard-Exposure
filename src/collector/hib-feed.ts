@@ -1,5 +1,9 @@
-import { logStageInfo } from '../debug-log';
-import { fetchWithTimeout } from './collector-utils';
+import {
+  errorName,
+  fetchWithTimeout,
+  logFeedFailure,
+  type FeedFailureReporter,
+} from './collector-utils';
 
 export interface HibpRaw {
   email?: string;
@@ -8,7 +12,11 @@ export interface HibpRaw {
   tags: string[];
 }
 
-export async function fetchHibpRecords(baseUrl: string, apiKey: string): Promise<HibpRaw[]> {
+export async function fetchHibpRecords(
+  baseUrl: string,
+  apiKey: string,
+  onFailure: FeedFailureReporter = (failure) => logFeedFailure('hibp', failure)
+): Promise<HibpRaw[]> {
   let response: Response;
   try {
     response = await fetchWithTimeout(
@@ -22,18 +30,12 @@ export async function fetchHibpRecords(baseUrl: string, apiKey: string): Promise
       8_000
     );
   } catch (err) {
-    logStageInfo('collector.fetch', 'hibp-fetch-failed', {
-      reason: 'network-error',
-      error: err instanceof Error ? err.name : 'UnknownError',
-    });
+    onFailure({ reason: 'network-error', error: errorName(err) });
     return [];
   }
 
   if (!response.ok) {
-    logStageInfo('collector.fetch', 'hibp-fetch-failed', {
-      reason: 'http-status',
-      httpStatus: response.status,
-    });
+    onFailure({ reason: 'http-status', httpStatus: response.status });
     return [];
   }
 

@@ -194,4 +194,21 @@ describe('telegram-feed', () => {
     ).toBe(true);
     expect(lines.some((l) => l.includes('bot-token'))).toBe(false);
   });
+
+  it('reports failures to the supplied reporter instead of logging itself', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 401 }))
+    );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const failures: unknown[] = [];
+
+    await fetchTelegramRecords('bot-token', '123,-456', undefined, (f) => failures.push(f));
+
+    expect(failures).toEqual([
+      { reason: 'http-status', httpStatus: 401 },
+      { reason: 'http-status', httpStatus: 401 },
+    ]);
+    expect(logSpy).not.toHaveBeenCalled();
+  });
 });

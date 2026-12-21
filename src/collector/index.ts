@@ -4,8 +4,9 @@ import type { LeakRecordRow } from '../detector';
 import { logStageError, logStageInfo } from '../debug-log';
 import { detectAndPersistBatch, rowToLeakRecord } from '../detector';
 import { normalize } from '../normalizer';
-import { buildCollectorJobId } from './collector-utils';
+import { buildCollectorJobId, type FeedFailure, type FeedFailureReporter } from './collector-utils';
 import { isCircuitOpen, isD1FullError, tripCircuit } from './circuit-breaker';
+import { recordFeedFailure, recordFeedSuccess } from './feed-health';
 import { fetchHibpRecords } from './hib-feed';
 import { fetchRssRecords } from './rss-feed';
 import { generateSimulatedRecords } from './simulated-feed';
@@ -14,6 +15,22 @@ import { fetchTelegramRecords } from './telegram-feed';
 interface CollectorSource {
   name: string;
   fetch: () => Promise<unknown[]>;
+  failures?: FeedFailure[];
+}
+
+function externalSource(
+  name: string,
+  run: (onFailure: FeedFailureReporter) => Promise<unknown[]>
+): CollectorSource {
+  const failures: FeedFailure[] = [];
+  return {
+    name,
+    failures,
+    fetch: () =>
+      run((failure) => {
+        failures.push(failure);
+      }),
+  };
 }
 
 async function persistRecords(
@@ -174,24 +191,25 @@ async function runCollectorOnce(env: Env): Promise<CollectorRunSummary> {
   }
 
   if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_IDS) {
-    sources.push({
-      name: 'telegram',
-      fetch: () => fetchTelegramRecords(env.TELEGRAM_BOT_TOKEN!, env.TELEGRAM_CHAT_IDS!),
-    });
+    const token = env.TELEGRAM_BOT_TOKEN;
+    const chatIds = env.TELEGRAM_CHAT_IDS;
+    sources.push(
+      externalSource('telegram', (onFailure) =>
+        fetchTelegramRecords(token, chatIds, undefined, onFailure)
+      )
+    );
   }
 
   if (env.HIBP_BASE_URL) {
-    sources.push({
-      name: 'hibp',
-      fetch: () => fetchHibpRecords(env.HIBP_BASE_URL, env.HIBP_API_KEY ?? ''),
-    });
+    const { HIBP_BASE_URL: baseUrl, HIBP_API_KEY: apiKey } = env;
+    sources.push(
+      externalSource('hibp', (onFailure) => fetchHibpRecords(baseUrl, apiKey ?? '', onFailure))
+    );
   }
 
   if (env.RSS_FEED_URL) {
-    sources.push({
-      name: 'rss',
-      fetch: () => fetchRssRecords(env.RSS_FEED_URL),
-    });
+    const { RSS_FEED_URL: feedUrl } = env;
+    sources.push(externalSource('rss', (onFailure) => fetchRssRecords(feedUrl, onFailure)));
   }
 
   for (const source of sources) {
@@ -207,10 +225,22 @@ async function runCollectorOnce(env: Env): Promise<CollectorRunSummary> {
       rawItems = await source.fetch();
     } catch (err) {
       logStageError('collector.fetch', source.name, err, { jobId });
+      if (source.failures) {
+        await recordFeedFailure(env.KV, source.name, { reason: 'fetch-thrown' });
+      }
       await env.DB.prepare(`UPDATE collector_jobs SET finished_at=?, errors=? WHERE id=?`)
         .bind(new Date().toISOString(), JSON.stringify(['fetch failed']), jobId)
         .run();
       continue;
+    }
+
+    if (source.failures) {
+      const last = source.failures[source.failures.length - 1];
+      if (last) {
+        await recordFeedFailure(env.KV, source.name, last);
+      } else {
+        await recordFeedSuccess(env.KV, source.name);
+      }
     }
 
     await env.DB.prepare(`UPDATE collector_jobs SET records_fetched=? WHERE id=?`)
