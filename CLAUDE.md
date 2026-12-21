@@ -23,6 +23,7 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 - `bun run build` – Bundlar frontend para producción.  
 - `bun run deploy` – Desplegar Workers a través de Wrangler.  
 - `bun run migrate` – Aplicar migraciones D1.
+- `bun run typecheck` – Requisito de CI junto con `test` y `lint`.
 
 ## 4. Code Conventions (no cubiertas por linter/formatter)
 - Usar **named exports** en módulos TypeScript; evitar `export default` salvo en componentes React principales.  
@@ -48,9 +49,15 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 - Para patrones de autenticación y RBAC, ver `src/auth/README.md`.  
 - Para esquemas D1 y migraciones, ver `infra/d1/README.md`.  
 - Para configuración de webhooks y integraciones SIEM, ver `src/api/webhooks.md`.  
-- Para guía de contribución y proceso de liberación, ver `CONTRIBUTING.md` y `RELEASE.md`.
+- `CONTRIBUTING.md` y `RELEASE.md` no existen aún (referencias pendientes de crear).
 
-## 8. Estado del proyecto (memoria, actualizado 2026-10-12)
+## 8. Estado del proyecto (memoria, actualizado 2026-12-21)
+
+### Sesión del 2026-12-21 (sin commitear al cierre de la sesión)
+- **Collector ya no traga errores HTTP** (sin commit): `telegram-feed.ts`, `hib-feed.ts` y `rss-feed.ts` loguean `collector.fetch` con `op=<feed>-fetch-failed`, `reason=network-error|http-status` y `httpStatus`. No se persiste health en KV para el collector (solo notificaciones lo hace). Se loguea solo `err.name` para no filtrar el bot token en la URL.
+- **Test flaky corregido**: `rejects a tampered signature` reemplazaba los últimos 2 chars de la firma; el último char base64url tiene bits de padding ignorados, por lo que ~1/64 de las corridas la firma era idéntica y el test fallaba. Ahora altera el primer char.
+- Suite: 181 tests, 93.77% statements, lint y typecheck limpios.
+- Staging NO verificado en vivo en esta sesión; lo de abajo es el estado reportado el 2026-10-12. `/tmp/opencode/tg-keys/` ya no existe (claves regenerables).
 
 ### Completado en la sesión del 2026-10-12
 - **Hardening** (`066ab77`): CORS allow-list vía `CORS_ALLOWED_ORIGINS`, `/_trigger` y vistas HTML `/dashboard`+`/leaks` tras auth, RBAC en `POST /leaks/:id/enrich`, JWT entregado por fragment (`#token=`) + cookie + logout revocable (denylist `jwt:deny:{jti}` en KV), retry de webhooks acotado (~2 min máx), inserts por `DB.batch` (chunks de 50), typecheck restaurado (`AppEnv` Hono con `Variables.jwtPayload`).
@@ -59,12 +66,13 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 
 ### Lecciones del incidente (no repetir)
 - NUNCA tragar respuestas HTTP fallidas de APIs externas: loguear status y persistir un health record.
-- `fetchTelegramRecords` (collector) sigue tragando 401 del getUpdates — Candidato a mismo fix que notificaciones.
+- RESUELTO 2026-12-21: `fetchTelegramRecords` tragaba 401 del getUpdates. Pendiente opcional: persistir health del collector en KV, como hacen las notificaciones.
+- `rss-feed.ts` e `hib-feed.ts` tenían el mismo patrón; también corregido el 2026-12-21. Al agregar un feed nuevo, loguear todo fallo de fetch.
 - Los errores D1 (`Exceeded maximum DB size` 2026-07-11, overloads desde 2026-04-27) llenaron la BD por el feed `simulated` sin cap — hoy capado a 2.000 con circuit-breaker.
 
-### Estado de staging
+### Estado de staging (reportado 2026-10-12, no reverificado)
 - Worker: `https://toadguard-exposure-staging.security-headers-test.workers.dev` (cron `*/5`, versión post-hardening desplegada 2026-10-12).
-- Secrets presentes: `TELEGRAM_BOT_TOKEN` (nuevo), `TELEGRAM_CHAT_IDS`, `OAUTH_REDIRECT_BASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` (generadas 2026-10-12; copia efímera en `/tmp/opencode/tg-keys/` — regenerables).
+- Secrets presentes: `TELEGRAM_BOT_TOKEN` (nuevo), `TELEGRAM_CHAT_IDS`, `OAUTH_REDIRECT_BASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` (copiadas 2026-10-12 a `/tmp/opencode/tg-keys/`, ruta ya inexistente — regenerables).
 - Secrets FALTANTES: `OAUTH_GOOGLE_*`, `OAUTH_GITHUB_*` (login real roto), `OTX_API_KEY`, `ABUSEIPDB_API_KEY`, `HIBP_API_KEY`.
 - **Incidente #2 ABIERTO**: cero alertas nuevas desde 2026-08-15 (sequía de datos: simulated en cap, RSS insertó 1 registro histórico, HIBP muerta sin API key). El bot está verde pero no tiene nada que anunciar.
 - Pendiente ops: dedupe manual `infra/d1/maintenance/0001_dedupe_alerts.sql` en staging; decidir futuro del `simulated-feed`; CORS_ALLOWED_ORIGINS en staging vacío (ajustar al origen real del SPA).
