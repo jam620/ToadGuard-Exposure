@@ -53,10 +53,12 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 
 ## 8. Estado del proyecto (memoria, actualizado 2026-12-21)
 
-### Sesión del 2026-12-21 (sin commitear al cierre de la sesión)
-- **Collector ya no traga errores HTTP** (sin commit): `telegram-feed.ts`, `hib-feed.ts` y `rss-feed.ts` loguean `collector.fetch` con `op=<feed>-fetch-failed`, `reason=network-error|http-status` y `httpStatus`. No se persiste health en KV para el collector (solo notificaciones lo hace). Se loguea solo `err.name` para no filtrar el bot token en la URL.
-- **Test flaky corregido**: `rejects a tampered signature` reemplazaba los últimos 2 chars de la firma; el último char base64url tiene bits de padding ignorados, por lo que ~1/64 de las corridas la firma era idéntica y el test fallaba. Ahora altera el primer char.
-- Suite: 181 tests, 93.77% statements, lint y typecheck limpios.
+### Sesión del 2026-12-21 (rama `feature/collector-fetch-logging`, pendiente de PR a `main`)
+- **Collector ya no traga errores HTTP** (`299a9f5`): `telegram-feed.ts`, `hib-feed.ts` y `rss-feed.ts` loguean `collector.fetch` con `op=<feed>-fetch-failed`, `reason=network-error|http-status` y `httpStatus`. Se loguea solo `err.name` para no filtrar el bot token en la URL.
+- **Health del collector en KV**: cada feed externo persiste `collector:<source>:last` (TTL 45 días) con `{status: ok|error, at, reason, httpStatus?}`; `reason=fetch-thrown` cubre errores tras un fetch exitoso. Solo se reescribe `ok` si el registro previo no era `ok` (ahorra escrituras KV). Los feeds reciben un `onFailure` opcional; `runCollector` recolecta los fallos y persiste. Un fallo de KV nunca detiene la corrida.
+- **Endpoint** `GET /api/v1/collector/health` (ADMIN, ANALYST): `{ circuitOpen, feeds: { telegram|hibp|rss: { configured, last } } }`. `configured:false` delata un feed sin configurar; `last:null` = nunca corrió o expiró.
+- **Test flaky corregido** (`3aa1c15`): `rejects a tampered signature` reemplazaba los últimos 2 chars de la firma; el último char base64url tiene bits de padding ignorados, por lo que ~1/64 de las corridas la firma era idéntica y el test fallaba. Ahora altera el primer char.
+- Suite: 194 tests, 94.13% statements, lint y typecheck limpios.
 - Staging NO verificado en vivo en esta sesión; lo de abajo es el estado reportado el 2026-10-12. `/tmp/opencode/tg-keys/` ya no existe (claves regenerables).
 
 ### Completado en la sesión del 2026-10-12
@@ -66,7 +68,7 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 
 ### Lecciones del incidente (no repetir)
 - NUNCA tragar respuestas HTTP fallidas de APIs externas: loguear status y persistir un health record.
-- RESUELTO 2026-12-21: `fetchTelegramRecords` tragaba 401 del getUpdates. Pendiente opcional: persistir health del collector en KV, como hacen las notificaciones.
+- RESUELTO 2026-12-21: `fetchTelegramRecords` tragaba 401 del getUpdates. Health del collector también persistido en KV (ver arriba). Al agregar un feed nuevo: aceptar `onFailure`, pasar `reason`, y declararlo en `EXTERNAL_FEEDS` de `src/api/routes/collector.ts`.
 - `rss-feed.ts` e `hib-feed.ts` tenían el mismo patrón; también corregido el 2026-12-21. Al agregar un feed nuevo, loguear todo fallo de fetch.
 - Los errores D1 (`Exceeded maximum DB size` 2026-07-11, overloads desde 2026-04-27) llenaron la BD por el feed `simulated` sin cap — hoy capado a 2.000 con circuit-breaker.
 
