@@ -59,7 +59,7 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 - **Endpoint** `GET /api/v1/collector/health` (ADMIN, ANALYST): `{ circuitOpen, feeds: { telegram|hibp|rss: { configured, last } } }`. `configured:false` delata un feed sin configurar; `last:null` = nunca corrió o expiró.
 - **Test flaky corregido** (`3aa1c15`): `rejects a tampered signature` reemplazaba los últimos 2 chars de la firma; el último char base64url tiene bits de padding ignorados, por lo que ~1/64 de las corridas la firma era idéntica y el test fallaba. Ahora altera el primer char.
 - Suite: 194 tests, 94.13% statements, lint y typecheck limpios.
-- Staging NO verificado en vivo en esta sesión; lo de abajo es el estado reportado el 2026-10-12. `/tmp/opencode/tg-keys/` ya no existe (claves regenerables).
+- Staging verificado en vivo el 2026-12-21 (solo lectura; ver "Estado de staging"). La rama aún NO está desplegada. `/tmp/opencode/tg-keys/` ya no existe (claves regenerables).
 
 ### Completado en la sesión del 2026-10-12
 - **Hardening** (`066ab77`): CORS allow-list vía `CORS_ALLOWED_ORIGINS`, `/_trigger` y vistas HTML `/dashboard`+`/leaks` tras auth, RBAC en `POST /leaks/:id/enrich`, JWT entregado por fragment (`#token=`) + cookie + logout revocable (denylist `jwt:deny:{jti}` en KV), retry de webhooks acotado (~2 min máx), inserts por `DB.batch` (chunks de 50), typecheck restaurado (`AppEnv` Hono con `Variables.jwtPayload`).
@@ -72,9 +72,13 @@ Stack: TypeScript, React, Cloudflare Workers (backend), D1 (SQLite), OAuth 2.0
 - `rss-feed.ts` e `hib-feed.ts` tenían el mismo patrón; también corregido el 2026-12-21. Al agregar un feed nuevo, loguear todo fallo de fetch.
 - Los errores D1 (`Exceeded maximum DB size` 2026-07-11, overloads desde 2026-04-27) llenaron la BD por el feed `simulated` sin cap — hoy capado a 2.000 con circuit-breaker.
 
-### Estado de staging (reportado 2026-10-12, no reverificado)
-- Worker: `https://toadguard-exposure-staging.security-headers-test.workers.dev` (cron `*/5`, versión post-hardening desplegada 2026-10-12).
-- Secrets presentes: `TELEGRAM_BOT_TOKEN` (nuevo), `TELEGRAM_CHAT_IDS`, `OAUTH_REDIRECT_BASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` (copiadas 2026-10-12 a `/tmp/opencode/tg-keys/`, ruta ya inexistente — regenerables).
-- Secrets FALTANTES: `OAUTH_GOOGLE_*`, `OAUTH_GITHUB_*` (login real roto), `OTX_API_KEY`, `ABUSEIPDB_API_KEY`, `HIBP_API_KEY`.
-- **Incidente #2 ABIERTO**: cero alertas nuevas desde 2026-08-15 (sequía de datos: simulated en cap, RSS insertó 1 registro histórico, HIBP muerta sin API key). El bot está verde pero no tiene nada que anunciar.
-- Pendiente ops: dedupe manual `infra/d1/maintenance/0001_dedupe_alerts.sql` en staging; decidir futuro del `simulated-feed`; CORS_ALLOWED_ORIGINS en staging vacío (ajustar al origen real del SPA).
+### Estado de staging (verificado en vivo 2026-12-21, solo lectura)
+- Worker: `https://toadguard-exposure-staging.security-headers-test.workers.dev` (cron `*/5`). Último deploy 2026-10-12 (por cambio de secret); `/_health` 200. La rama `feature/collector-fetch-logging` NO está desplegada (`/api/v1/collector/health` da 404).
+- Secrets presentes: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS`, `OAUTH_REDIRECT_BASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` (regenerables; `/tmp/opencode/tg-keys/` ya no existe).
+- Secrets FALTANTES (confirmado): `OAUTH_GOOGLE_*`, `OAUTH_GITHUB_*` (login real roto), `OTX_API_KEY`, `ABUSEIPDB_API_KEY`, `HIBP_API_KEY`.
+- **Incidente #2 SIGUE ABIERTO** (confirmado): última alerta 2026-08-15 (5.899 alertas totales). `leak_records` = 2.001 filas (2.000 simulated + 1 rss), todas `enriched=1`. BD 22 MB, sin presión de tamaño.
+- Causa por feed (últimos 7 días, 2.293 corridas c/u, `errors='[]'` en todas porque el código viejo traga fallos):
+  - `hibp`: 0 registros en todas. `GET https://haveibeenpwned.com/api/v3/latestbreaches` sin API key responde **404** → falla silenciosamente cada 5 min. El fix de la rama lo hará visible; para que traiga datos hace falta `HIBP_API_KEY`.
+  - `telegram`: 0 registros en todas. No se puede distinguir 401/403 de "sin mensajes" sin el health de la rama. Verificar tras desplegar.
+  - `rss`: trae 50 registros por corrida (114.650 en 7 días) pero **0 insertados**: todo se descarta en dedupe/normalización. Revisar por qué nunca genera filas nuevas.
+- Pendiente ops: dedupe manual `infra/d1/maintenance/0001_dedupe_alerts.sql` en staging; decidir futuro del `simulated-feed`; `CORS_ALLOWED_ORIGINS` en staging es `""` en `wrangler.toml` (ajustar al origen real del SPA).
