@@ -1,3 +1,4 @@
+import { logStageInfo } from '../debug-log';
 import { fetchWithTimeout } from './collector-utils';
 
 export interface RssRaw {
@@ -11,11 +12,21 @@ export async function fetchRssRecords(feedUrl: string): Promise<RssRaw[]> {
   let response: Response;
   try {
     response = await fetchWithTimeout(feedUrl, {}, 10_000);
-  } catch {
+  } catch (err) {
+    logStageInfo('collector.fetch', 'rss-fetch-failed', {
+      reason: 'network-error',
+      error: err instanceof Error ? err.name : 'UnknownError',
+    });
     return [];
   }
 
-  if (!response.ok) return [];
+  if (!response.ok) {
+    logStageInfo('collector.fetch', 'rss-fetch-failed', {
+      reason: 'http-status',
+      httpStatus: response.status,
+    });
+    return [];
+  }
 
   const text = await response.text();
   const results: RssRaw[] = [];

@@ -1,3 +1,4 @@
+import { logStageInfo } from '../debug-log';
 import { fetchWithTimeout } from './collector-utils';
 
 export interface HibpRaw {
@@ -20,11 +21,21 @@ export async function fetchHibpRecords(baseUrl: string, apiKey: string): Promise
       },
       8_000
     );
-  } catch {
+  } catch (err) {
+    logStageInfo('collector.fetch', 'hibp-fetch-failed', {
+      reason: 'network-error',
+      error: err instanceof Error ? err.name : 'UnknownError',
+    });
     return [];
   }
 
-  if (!response.ok) return [];
+  if (!response.ok) {
+    logStageInfo('collector.fetch', 'hibp-fetch-failed', {
+      reason: 'http-status',
+      httpStatus: response.status,
+    });
+    return [];
+  }
 
   const breaches = (await response.json()) as Array<{
     Domain?: string;

@@ -1,3 +1,4 @@
+import { logStageInfo } from '../debug-log';
 import { parseChatIds } from '../chat-ids';
 import { fetchWithTimeout } from './collector-utils';
 
@@ -26,11 +27,23 @@ export async function fetchTelegramRecords(
         {},
         8_000
       );
-    } catch {
+    } catch (err) {
+      logStageInfo('collector.fetch', 'telegram-fetch-failed', {
+        chatId,
+        reason: 'network-error',
+        error: err instanceof Error ? err.name : 'UnknownError',
+      });
       continue;
     }
 
-    if (!response.ok) continue;
+    if (!response.ok) {
+      logStageInfo('collector.fetch', 'telegram-fetch-failed', {
+        chatId,
+        reason: 'http-status',
+        httpStatus: response.status,
+      });
+      continue;
+    }
 
     const data = (await response.json()) as {
       ok: boolean;
