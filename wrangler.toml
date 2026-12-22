@@ -50,7 +50,9 @@ JWT_ALGORITHM = "RS256"
 CORS_ALLOWED_ORIGINS = ""
 # Flip to "false" + redeploy to pause the cron/_trigger collector without touching secrets.
 COLLECTOR_ENABLED = "true"
-SIMULATED_SOURCE_MAX_RECORDS = "2000"
+# 0 = the fake 'simulated' source never runs in staging. Its 2000 historical
+# rows stay in D1; local dev keeps generating demo data.
+SIMULATED_SOURCE_MAX_RECORDS = "0"
 
 [[env.staging.d1_databases]]
 binding = "DB"
