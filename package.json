@@ -13,7 +13,7 @@
     "lint": "eslint src --ext .ts,.tsx && prettier --check \"src/**/*.{ts,tsx}\"",
     "lint:fix": "eslint src --ext .ts,.tsx --fix && prettier --write \"src/**/*.{ts,tsx}\"",
     "migrate": "wrangler d1 execute toadguard --local --file infra/d1/migrations/0001_initial.sql && wrangler d1 execute toadguard --local --file infra/d1/migrations/0002_rbac.sql && wrangler d1 execute toadguard --local --file infra/d1/migrations/0003_webhooks.sql && wrangler d1 execute toadguard --local --file infra/d1/migrations/0004_alert_dedupe_index.sql",
-    "migrate:staging": "wrangler d1 execute toadguard --env staging --file infra/d1/migrations/0001_initial.sql && wrangler d1 execute toadguard --env staging --file infra/d1/migrations/0002_rbac.sql && wrangler d1 execute toadguard --env staging --file infra/d1/migrations/0003_webhooks.sql && wrangler d1 execute toadguard --env staging --file infra/d1/migrations/0004_alert_dedupe_index.sql",
+    "migrate:staging": "wrangler d1 execute toadguard-staging --env staging --file infra/d1/migrations/0001_initial.sql && wrangler d1 execute toadguard-staging --env staging --file infra/d1/migrations/0002_rbac.sql && wrangler d1 execute toadguard-staging --env staging --file infra/d1/migrations/0003_webhooks.sql && wrangler d1 execute toadguard-staging --env staging --file infra/d1/migrations/0004_alert_dedupe_index.sql",
     "deploy": "wrangler deploy",
     "preview": "vite preview src/web --port 5173"
   },
