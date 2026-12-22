@@ -16,7 +16,7 @@ export async function normalize(raw: unknown, source: string): Promise<Normalize
   }
 
   const severity = inferSeverity(mapped);
-  const dedupeInput = [mapped.email, mapped.domain, mapped.passwordHash, source]
+  const dedupeInput = [mapped.email, mapped.domain, mapped.passwordHash, mapped.url, source]
     .filter(Boolean)
     .join('|');
   const dedupeKey = await sha256(dedupeInput || source + Date.now());
