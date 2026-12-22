@@ -22,11 +22,11 @@ test('acknowledge an alert changes status optimistically', async ({ page }) => {
     }
   });
 
-  await page.evaluate((token) => localStorage.setItem('toadguard_token', token), FAKE_TOKEN);
+  await page.addInitScript((token) => localStorage.setItem('toadguard_token', token), FAKE_TOKEN);
   await page.goto('/alerts');
 
   await expect(page.getByText('Test Rule')).toBeVisible();
-  await page.click('text=Acknowledge');
+  await page.getByRole('button', { name: 'Acknowledge' }).click();
 
   expect(ackCalled).toBe(true);
 });
