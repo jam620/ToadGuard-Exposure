@@ -54,4 +54,41 @@ describe('normalize', () => {
 
     expect(record.tags).toContain('hibp');
   });
+
+  it('gives records that only differ by url distinct dedupe keys', async () => {
+    const first = await normalize(
+      { domain: 'news.example.com', url: 'https://news.example.com/a', source: 'rss', tags: [] },
+      'rss'
+    );
+    const second = await normalize(
+      { domain: 'news.example.com', url: 'https://news.example.com/b', source: 'rss', tags: [] },
+      'rss'
+    );
+
+    expect(first.record.dedupeKey).not.toBe(second.record.dedupeKey);
+  });
+
+  it('yields one distinct dedupe key per article of the same publisher', async () => {
+    const articles = [
+      { domain: 'news.example.com', url: 'https://news.example.com/a', source: 'rss', tags: [] },
+      { domain: 'news.example.com', url: 'https://news.example.com/b', source: 'rss', tags: [] },
+      { domain: 'news.example.com', url: 'https://news.example.com/a', source: 'rss', tags: [] },
+    ];
+
+    const keys = new Set(
+      (await Promise.all(articles.map((a) => normalize(a, 'rss')))).map((r) => r.record.dedupeKey)
+    );
+
+    expect(keys.size).toBe(2);
+  });
+
+  it('does not change dedupe keys for records without a url', async () => {
+    const withUrl = await normalize(
+      { domain: 'example.com', url: undefined, source: 'hibp', tags: [] },
+      'hibp'
+    );
+    const withoutUrl = await normalize({ domain: 'example.com', source: 'hibp', tags: [] }, 'hibp');
+
+    expect(withUrl.record.dedupeKey).toBe(withoutUrl.record.dedupeKey);
+  });
 });

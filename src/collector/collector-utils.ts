@@ -1,3 +1,26 @@
+import { logStageInfo } from '../debug-log';
+
+export type FeedFailureReason = 'network-error' | 'http-status' | 'fetch-thrown';
+
+export interface FeedFailure {
+  reason: FeedFailureReason;
+  httpStatus?: number;
+  error?: string;
+}
+
+export type FeedFailureReporter = (failure: FeedFailure) => void;
+
+export function logFeedFailure(source: string, failure: FeedFailure): void {
+  const context: Record<string, number | string> = { reason: failure.reason };
+  if (failure.httpStatus !== undefined) context.httpStatus = failure.httpStatus;
+  if (failure.error !== undefined) context.error = failure.error;
+  logStageInfo('collector.fetch', `${source}-fetch-failed`, context);
+}
+
+export function errorName(err: unknown): string {
+  return err instanceof Error ? err.name : 'UnknownError';
+}
+
 export async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},

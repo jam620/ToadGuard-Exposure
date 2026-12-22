@@ -20,13 +20,13 @@ const MOCK_LEAKS = {
 test.beforeEach(async ({ page }) => {
   await page.route('/api/v1/leaks**', (route) => route.fulfill({ json: MOCK_LEAKS }));
   await page.route('/api/v1/alerts**', (route) => route.fulfill({ json: { data: [], total: 0, page: 1, pageSize: 25, hasNext: false } }));
-  await page.evaluate((token) => localStorage.setItem('toadguard_token', token), FAKE_TOKEN);
+  await page.addInitScript((token) => localStorage.setItem('toadguard_token', token), FAKE_TOKEN);
 });
 
 test('leaks page renders table rows', async ({ page }) => {
   await page.goto('/leaks');
-  await expect(page.getByText('alice@example.com')).toBeVisible();
-  await expect(page.getByText('example.com')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'alice@example.com' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'example.com', exact: true })).toBeVisible();
 });
 
 test('leaks page shows total count', async ({ page }) => {

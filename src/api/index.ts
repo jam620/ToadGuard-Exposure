@@ -11,6 +11,7 @@ import { errorHandler } from './middleware/error-handler';
 import { rateLimitMiddleware } from './middleware/rate-limit';
 import { requireRole } from './middleware/rbac';
 import { alertsRouter } from './routes/alerts';
+import { collectorRouter } from './routes/collector';
 import { dashboardRouter } from './routes/dashboard';
 import { configRouter } from './routes/config';
 import { enrichRouter } from './routes/enrich';
@@ -93,6 +94,7 @@ app.route('/api/v1/enrich', enrichRouter);
 app.route('/api/v1/config', configRouter);
 app.route('/api/v1/webhooks', webhooksRouter);
 app.route('/api/v1/notifications', notificationsRouter);
+app.route('/api/v1/collector', collectorRouter);
 app.route('/api/v1/users', usersRouter);
 
 app.onError(errorHandler);

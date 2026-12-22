@@ -1,4 +1,9 @@
-import { fetchWithTimeout } from './collector-utils';
+import {
+  errorName,
+  fetchWithTimeout,
+  logFeedFailure,
+  type FeedFailureReporter,
+} from './collector-utils';
 
 export interface HibpRaw {
   email?: string;
@@ -7,7 +12,11 @@ export interface HibpRaw {
   tags: string[];
 }
 
-export async function fetchHibpRecords(baseUrl: string, apiKey: string): Promise<HibpRaw[]> {
+export async function fetchHibpRecords(
+  baseUrl: string,
+  apiKey: string,
+  onFailure: FeedFailureReporter = (failure) => logFeedFailure('hibp', failure)
+): Promise<HibpRaw[]> {
   let response: Response;
   try {
     response = await fetchWithTimeout(
@@ -20,11 +29,15 @@ export async function fetchHibpRecords(baseUrl: string, apiKey: string): Promise
       },
       8_000
     );
-  } catch {
+  } catch (err) {
+    onFailure({ reason: 'network-error', error: errorName(err) });
     return [];
   }
 
-  if (!response.ok) return [];
+  if (!response.ok) {
+    onFailure({ reason: 'http-status', httpStatus: response.status });
+    return [];
+  }
 
   const breaches = (await response.json()) as Array<{
     Domain?: string;

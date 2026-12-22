@@ -45,7 +45,8 @@ describe('signJwt / verifyJwt', () => {
     );
 
     const parts = token.split('.');
-    const tampered = `${parts[0]}.${parts[1]}.${parts[2]!.slice(0, -2)}XX`;
+    const signature = parts[2]!;
+    const tampered = `${parts[0]}.${parts[1]}.${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`;
 
     await expect(verifyJwt(tampered, keys.publicPem)).rejects.toThrow('Invalid JWT signature');
   });

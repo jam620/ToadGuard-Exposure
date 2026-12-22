@@ -1,4 +1,9 @@
-import { fetchWithTimeout } from './collector-utils';
+import {
+  errorName,
+  fetchWithTimeout,
+  logFeedFailure,
+  type FeedFailureReporter,
+} from './collector-utils';
 
 export interface RssRaw {
   domain?: string;
@@ -7,15 +12,22 @@ export interface RssRaw {
   tags: string[];
 }
 
-export async function fetchRssRecords(feedUrl: string): Promise<RssRaw[]> {
+export async function fetchRssRecords(
+  feedUrl: string,
+  onFailure: FeedFailureReporter = (failure) => logFeedFailure('rss', failure)
+): Promise<RssRaw[]> {
   let response: Response;
   try {
     response = await fetchWithTimeout(feedUrl, {}, 10_000);
-  } catch {
+  } catch (err) {
+    onFailure({ reason: 'network-error', error: errorName(err) });
     return [];
   }
 
-  if (!response.ok) return [];
+  if (!response.ok) {
+    onFailure({ reason: 'http-status', httpStatus: response.status });
+    return [];
+  }
 
   const text = await response.text();
   const results: RssRaw[] = [];

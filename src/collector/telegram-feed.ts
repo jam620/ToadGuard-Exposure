@@ -1,5 +1,10 @@
 import { parseChatIds } from '../chat-ids';
-import { fetchWithTimeout } from './collector-utils';
+import {
+  errorName,
+  fetchWithTimeout,
+  logFeedFailure,
+  type FeedFailureReporter,
+} from './collector-utils';
 
 export interface TelegramRaw {
   email?: string;
@@ -13,7 +18,8 @@ export interface TelegramRaw {
 export async function fetchTelegramRecords(
   botToken: string,
   chatIds: string,
-  baseUrl = 'https://api.telegram.org'
+  baseUrl = 'https://api.telegram.org',
+  onFailure: FeedFailureReporter = (failure) => logFeedFailure('telegram', failure)
 ): Promise<TelegramRaw[]> {
   const ids = parseChatIds(chatIds);
   const results: TelegramRaw[] = [];
@@ -26,11 +32,15 @@ export async function fetchTelegramRecords(
         {},
         8_000
       );
-    } catch {
+    } catch (err) {
+      onFailure({ reason: 'network-error', error: errorName(err) });
       continue;
     }
 
-    if (!response.ok) continue;
+    if (!response.ok) {
+      onFailure({ reason: 'http-status', httpStatus: response.status });
+      continue;
+    }
 
     const data = (await response.json()) as {
       ok: boolean;

@@ -50,12 +50,19 @@ describe('hib-feed', () => {
     expect((init.headers as Record<string, string>)['hibp-api-key']).toBe('secret-key');
   });
 
-  it('returns [] on HTTP error', async () => {
+  it('returns [] on HTTP error and logs the status', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('', { status: 401 }))
     );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
     expect(await fetchHibpRecords('http://hibp', 'bad-key')).toEqual([]);
+
+    const lines = logSpy.mock.calls.map((c) => String(c[0]));
+    expect(
+      lines.some((l) => l.includes('op=hibp-fetch-failed') && l.includes('httpStatus=401'))
+    ).toBe(true);
   });
 
   it('returns [] on network error', async () => {
@@ -92,12 +99,19 @@ describe('rss-feed', () => {
     expect(records[1]?.domain).toBe('ransomware.example.net');
   });
 
-  it('returns [] on HTTP error', async () => {
+  it('returns [] on HTTP error and logs the status', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('', { status: 500 }))
     );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
     expect(await fetchRssRecords('http://rss')).toEqual([]);
+
+    const lines = logSpy.mock.calls.map((c) => String(c[0]));
+    expect(
+      lines.some((l) => l.includes('op=rss-fetch-failed') && l.includes('httpStatus=500'))
+    ).toBe(true);
   });
 });
 
@@ -145,11 +159,56 @@ describe('telegram-feed', () => {
     expect(urls.some((u) => u.includes('chat_id=-456'))).toBe(true);
   });
 
-  it('skips chats returning HTTP errors', async () => {
+  it('skips chats returning HTTP errors and logs the status', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('', { status: 403 }))
     );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
     expect(await fetchTelegramRecords('bot-token', '123')).toEqual([]);
+
+    const lines = logSpy.mock.calls.map((c) => String(c[0]));
+    expect(
+      lines.some((l) => l.includes('op=telegram-fetch-failed') && l.includes('httpStatus=403'))
+    ).toBe(true);
+    expect(lines.some((l) => l.includes('bot-token'))).toBe(false);
+  });
+
+  it('logs network errors without leaking the bot token', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('fetch failed for bot-token');
+      })
+    );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    expect(await fetchTelegramRecords('bot-token', '123')).toEqual([]);
+
+    const lines = logSpy.mock.calls.map((c) => String(c[0]));
+    expect(
+      lines.some(
+        (l) => l.includes('op=telegram-fetch-failed') && l.includes('reason=network-error')
+      )
+    ).toBe(true);
+    expect(lines.some((l) => l.includes('bot-token'))).toBe(false);
+  });
+
+  it('reports failures to the supplied reporter instead of logging itself', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 401 }))
+    );
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const failures: unknown[] = [];
+
+    await fetchTelegramRecords('bot-token', '123,-456', undefined, (f) => failures.push(f));
+
+    expect(failures).toEqual([
+      { reason: 'http-status', httpStatus: 401 },
+      { reason: 'http-status', httpStatus: 401 },
+    ]);
+    expect(logSpy).not.toHaveBeenCalled();
   });
 });
